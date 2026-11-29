@@ -1,4 +1,4 @@
-export async function authenticateMember(request, db) {
+async function bearerHash(request) {
     const authHeader = request.headers.get("Authorization");
 
     if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -18,10 +18,15 @@ export async function authenticateMember(request, db) {
         tokenData
     );
 
-    const tokenHash = Array
+    return Array
         .from(new Uint8Array(tokenBuffer))
         .map(b => b.toString(16).padStart(2, "0"))
         .join("");
+}
+
+export async function authenticateMember(request, db) {
+    const tokenHash = await bearerHash(request);
+    if (!tokenHash) return null;
 
     const member = await db
         .prepare(`
@@ -51,4 +56,20 @@ export async function authenticateMember(request, db) {
         groupName: member.GroupName,
         joinCode: member.JoinCode
     };
+}
+
+export async function authenticateIntegration(request, db, scope) {
+    const hash = await bearerHash(request);
+    if (!hash) return null;
+
+    const member = await db.prepare(`
+        SELECT Members.Id AS memberId, Members.GroupId AS groupId,
+               Members.Name AS memberName
+        FROM JarvisFuelCredentials AS c
+        JOIN Members ON Members.Id = c.MemberId AND Members.GroupId = c.GroupId
+        JOIN Groups ON Groups.Id = Members.GroupId
+        WHERE c.TokenHash = ? AND c.Scope = ? AND c.RevokedAt IS NULL
+          AND c.ExpiresAt > ?
+    `).bind(hash, scope, new Date().toISOString()).first();
+    return member ?? null;
 }

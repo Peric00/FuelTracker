@@ -1,3 +1,4 @@
+import { FuelError, fuelErrorResponse, saveFuelEntry } from "../_shared/fuel.js";
 import { authenticateMember } from "../_shared/auth.js";
 
 
@@ -77,139 +78,11 @@ export async function onRequestPost(context) {
             );
         }
 
-        const body = await context.request.json();
-
-        const carId =
-            body.carId?.toString().trim();
-
-        const liters =
-            Number(body.liters);
-
-        const totalCost =
-            Number(body.totalCost);
-
-        const date =
-            body.date?.toString().trim();
-
-        if (!carId) {
-            return Response.json(
-                {
-                    success: false,
-                    error: "Bil måste anges."
-                },
-                { status: 400 }
-            );
-        }
-
-        if (!Number.isFinite(liters) || liters <= 0) {
-            return Response.json(
-                {
-                    success: false,
-                    error: "Antal liter måste vara större än 0."
-                },
-                { status: 400 }
-            );
-        }
-
-        if (!Number.isFinite(totalCost) || totalCost <= 0) {
-            return Response.json(
-                {
-                    success: false,
-                    error: "Kostnaden måste vara större än 0."
-                },
-                { status: 400 }
-            );
-        }
-
-        if (!date) {
-            return Response.json(
-                {
-                    success: false,
-                    error: "Datum måste anges."
-                },
-                { status: 400 }
-            );
-        }
-
-        const car = await context.env.DB
-            .prepare(`
-                SELECT
-                    Id,
-                    Name
-                FROM Cars
-                WHERE Id = ?
-                  AND GroupId = ?
-                LIMIT 1
-            `)
-            .bind(
-                carId,
-                auth.groupId
-            )
-            .first();
-
-        if (!car) {
-            return Response.json(
-                {
-                    success: false,
-                    error: "Den valda bilen kunde inte hittas i gruppen."
-                },
-                { status: 404 }
-            );
-        }
-
-        const fuelEntryId =
-            crypto.randomUUID();
-
-        const createdAt =
-            new Date().toISOString();
-
-        await context.env.DB
-            .prepare(`
-                INSERT INTO FuelEntries
-(
-    Id,
-    GroupId,
-    CarId,
-    CarName,
-    MemberId,
-    Liters,
-    TotalCost,
-    Date,
-    CreatedAt
-)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `)
-            .bind(
-                fuelEntryId,
-                auth.groupId,
-                car.Id,
-car.Name,
-                auth.memberId,
-                liters,
-                totalCost,
-                date,
-                createdAt
-            )
-            .run();
-
-        return Response.json({
-            success: true,
-
-            fuelEntry: {
-                id: fuelEntryId,
-                groupId: auth.groupId,
-                carId: car.Id,
-                carName: car.Name,
-                memberId: auth.memberId,
-                memberName: auth.memberName,
-                liters: liters,
-                totalCost: totalCost,
-                date: date,
-                createdAt: createdAt
-            }
-        });
+        const entry = await saveFuelEntry(context.env.DB, auth, await context.request.json());
+        return Response.json({ success: true, fuelEntry: entry });
     }
     catch (error) {
+        if (error instanceof FuelError) return fuelErrorResponse(error);
         return Response.json(
             {
                 success: false,
