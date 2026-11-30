@@ -35,8 +35,9 @@ function fixture(t) {
     db.exec(migration);
     db.exec(migration);
     const credentials = db.prepare("INSERT INTO JarvisFuelCredentials VALUES (?, 'me', 'group', ?, ?, NULL)");
-    credentials.run(hash(read), "read", "2099-01-01T00:00:00.000Z");
-    credentials.run(hash(write), "write", "2099-01-01T00:00:00.000Z");
+    // Production keys never expire and are only stopped through RevokedAt.
+    credentials.run(hash(read), "read", "9999-12-31T23:59:59.999Z");
+    credentials.run(hash(write), "write", "9999-12-31T23:59:59.999Z");
     credentials.run(hash("expired"), "read", "2000-01-01T00:00:00.000Z");
 
     const binding = {

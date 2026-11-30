@@ -20,8 +20,14 @@
 - Produktions-D1 innehåller grundtabellerna och de två integrationstabellerna med förväntat schema. Inga integrationsnycklar eller operationer finns ännu. Befintliga grupper, medlemmar, bilar och tankningar är orörda.
 - Den publicerade commiten `9f9729f` (delad datacache) saknades i den lokala grenen. Integrationscommiten lades ovanpå den utan konflikter och testerna kördes igen.
 
-## Kvarstående före drift
+## Drift 2026-11-30
 
-Ingen separat testmiljö används. Pusha, skapa produktionsnycklar och rösttesta statistik och historik enligt den [dokumenterade publicerings- och acceptansprocessen](docs/jarvis-release.md) efter separat godkännande. Registrering testas senare med en verklig tankning.
+- `cd6ce2d` publicerades via Pages från `master`. Föregående produktionsversion är återställningspunkt. Start, historik, bilar och grupp laddades utan konsolfel och de befintliga API:erna kräver fortfarande inloggning. `/api/jarvis-fuel` ger 401 utan giltig nyckel.
+- Produktionsnycklar utan utgångsdatum skapades med `scripts/New-JarvisProductionKeys.ps1` för ett enda befintligt medlemskap. Värdet `9999-12-31T23:59:59.999Z` betyder att nyckeln inte går ut, eftersom `ExpiresAt` är obligatorisk. Återkallning sker via `RevokedAt`.
+- Ett tekniskt lästest från JARVIS gav samma biluppslag, senaste tankning, månadskostnad, viktat literpris och historik som direkta D1-frågor. Skrivnyckeln nekades läsning och läsnyckeln nekades kvittouppslag. Inga tankningar eller operationer skrevs.
+
+## Kvarstående
+
+Rösttesta statistik och historik med Gemini Live. Testa registrering med en tillfällig tankning som raderas i appen, efter separat godkännande.
 
 Ett [isolerat svenskt rösttest](docs/jarvis-voice-test.md) finns kvar som valfritt verktyg men används inte. Seed har verifierats lokalt med Wrangler och Cloudflare-kontrollerna har provats med mockade Wrangler-anrop.
