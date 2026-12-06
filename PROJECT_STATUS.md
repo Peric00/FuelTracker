@@ -26,6 +26,16 @@
 - Produktionsnycklar utan utgångsdatum skapades med `scripts/New-JarvisProductionKeys.ps1` för ett enda befintligt medlemskap. Värdet `9999-12-31T23:59:59.999Z` betyder att nyckeln inte går ut, eftersom `ExpiresAt` är obligatorisk. Återkallning sker via `RevokedAt`.
 - Ett tekniskt lästest från JARVIS gav samma biluppslag, senaste tankning, månadskostnad, viktat literpris och historik som direkta D1-frågor. Skrivnyckeln nekades läsning och läsnyckeln nekades kvittouppslag. Inga tankningar eller operationer skrevs.
 
+## Gruppläsning för JARVIS 2026-12-06
+
+- Godkänt av användaren: JARVIS läsnyckel kan läsa gruppens tankningar med `scope=group`, som gruppens
+  medlemmar redan ser i appen. Utan parametern läses bara nyckelägarens egna rader, som tidigare.
+- Nya läsvyer i `/api/jarvis-fuel`: `view=members` (namn och vem som är nyckelägaren), `memberName` och
+  `isMe` i `latest`/`history` med `scope=group`, filtret `memberId`, `limit` 1–50 för historik och
+  `view=summary&scope=group&groupBy=member` för summering per medlem. Samma bil- och datumfilter.
+- Gruppen härleds alltid från nyckeln. Skrivnyckeln ger ingen läsning. Inga tabeller eller tankningar
+  ändras. Testat med syntetiska data i `tests/jarvis-fuel.test.mjs`.
+
 ## Kvarstående
 
 Rösttesta statistik och historik med Gemini Live. Testa registrering med en tillfällig tankning som raderas i appen, efter separat godkännande.

@@ -44,16 +44,42 @@ export function onRequestGet(context) {
             return { cars: cars.results, memberId: auth.memberId, groupId: auth.groupId };
         }
 
+        // The group's members, so JARVIS can name who refuelled. Read scope only; same group as the key.
+        if (params.get("view") === "members") {
+            const members = await db.prepare(`
+                SELECT Id AS id, Name AS name FROM Members WHERE GroupId = ? ORDER BY Name, Id
+            `).bind(auth.groupId).all();
+            return { members: members.results.map(member => ({ ...member, isMe: member.id === auth.memberId })),
+                memberId: auth.memberId };
+        }
+
         const view = params.get("view");
         const car = params.get("carId");
         const from = params.get("from");
         const until = params.get("until");
+        // scope=group reads the whole group's entries, as every member already sees them in the app.
+        // Without it, only the key owner's own entries are read, exactly as before.
+        const scope = params.get("scope") ?? "me";
+        const memberFilter = params.get("memberId");
+        const groupBy = params.get("groupBy");
+        const limitText = params.get("limit");
+        const limit = limitText === null ? 5 : Number(limitText);
         if (!["summary", "latest", "history"].includes(view) || (car && car.length > 100) ||
             (from && !isDate(from)) || (until && !isDate(until)) ||
-            (from && until && from >= until)) throw new FuelError(400, "invalid_filter");
+            (from && until && from >= until) || !["me", "group"].includes(scope) ||
+            (memberFilter !== null && (scope !== "group" || memberFilter.length > 100)) ||
+            (groupBy !== null && (groupBy !== "member" || scope !== "group" || view !== "summary")) ||
+            !Number.isInteger(limit) || limit < 1 || limit > 50) throw new FuelError(400, "invalid_filter");
 
-        const values = [auth.groupId, auth.memberId];
-        let filter = "e.GroupId = ? AND e.MemberId = ?";
+        const values = [auth.groupId];
+        let filter = "e.GroupId = ?";
+        if (scope === "me") {
+            filter += " AND e.MemberId = ?";
+            values.push(auth.memberId);
+        } else if (memberFilter) {
+            filter += " AND e.MemberId = ?";
+            values.push(memberFilter);
+        }
         if (car) {
             filter += " AND e.CarId = ?";
             values.push(car);
@@ -66,6 +92,15 @@ export function onRequestGet(context) {
             filter += " AND substr(e.Date, 1, 10) < ?";
             values.push(until);
         }
+        if (view === "summary" && groupBy === "member") {
+            const rows = await db.prepare(`
+                SELECT m.Id AS memberId, m.Name AS memberName, COUNT(*) AS count,
+                       COALESCE(SUM(e.TotalCost), 0) AS totalCost, COALESCE(SUM(e.Liters), 0) AS liters
+                FROM FuelEntries AS e JOIN Members AS m ON m.Id = e.MemberId AND m.GroupId = e.GroupId
+                WHERE ` + filter + ` GROUP BY m.Id, m.Name ORDER BY totalCost DESC, m.Name`).bind(...values).all();
+            return { members: rows.results.map(row => ({ ...row, isMe: row.memberId === auth.memberId,
+                averagePrice: row.liters > 0 ? row.totalCost / row.liters : null })) };
+        }
         if (view === "summary") {
             const summary = await db.prepare(`
                 SELECT COUNT(*) AS count, COALESCE(SUM(e.TotalCost), 0) AS totalCost,
@@ -74,13 +109,18 @@ export function onRequestGet(context) {
             return { summary: { ...summary,
                 averagePrice: summary.liters > 0 ? summary.totalCost / summary.liters : null } };
         }
+        // Group reads also say who registered each entry (the member the app shows).
+        const who = scope === "group" ? ", m.Name AS memberName, (e.MemberId = ?) AS isMe" : "";
+        const joinMember = scope === "group"
+            ? " LEFT JOIN Members AS m ON m.Id = e.MemberId AND m.GroupId = e.GroupId" : "";
         const entries = await db.prepare(`
             SELECT COALESCE(e.CarName, c.Name) AS carName, e.Date AS date,
-                   e.TotalCost AS totalCost, e.Liters AS liters
-            FROM FuelEntries AS e LEFT JOIN Cars AS c ON c.Id = e.CarId AND c.GroupId = e.GroupId
+                   e.TotalCost AS totalCost, e.Liters AS liters` + who + `
+            FROM FuelEntries AS e LEFT JOIN Cars AS c ON c.Id = e.CarId AND c.GroupId = e.GroupId` + joinMember + `
             WHERE `+ filter + ` ORDER BY substr(e.Date, 1, 10) DESC, e.CreatedAt DESC, e.Id DESC
-            LIMIT ?`).bind(...values, view === "latest" ? 1 : 5).all();
-        return { entries: entries.results };
+            LIMIT ?`).bind(...(scope === "group" ? [auth.memberId] : []), ...values,
+            view === "latest" ? 1 : limit).all();
+        return { entries: entries.results.map(entry => scope === "group" ? { ...entry, isMe: Boolean(entry.isMe) } : entry) };
     });
 }
 
